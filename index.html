@@ -37,34 +37,60 @@
 
 <div id="root"><div id="boot-msg">Carregando…</div></div>
 
-<script>
-  // ------------------------------------------------------------------
-  // Shim de armazenamento: reproduz a API window.storage (get/set/delete/list)
-  // usada pelo app, mas gravando no localStorage do navegador em vez do
-  // backend do Claude.ai (que so existe la). Ou seja: os dados ficam
-  // guardados NESTE navegador/dispositivo, e nao sao mais compartilhados
-  // automaticamente entre pessoas ou aparelhos diferentes.
-  // ------------------------------------------------------------------
+<script type="module">
+  // Firebase / Firestore: agora os dados do site (obras, orçamentos, usuários,
+  // etc.) ficam guardados na nuvem, no seu projeto Firestore — compartilhados
+  // de verdade entre qualquer pessoa/dispositivo que abrir o site, como era
+  // dentro do Claude.ai.
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
+  import {
+    getFirestore, doc, getDoc, setDoc, deleteDoc, collection, getDocs
+  } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAaAiKG4Ct3lk3c9qSL_Sk8l6PUGShfBFs",
+    authDomain: "system-8dd27.firebaseapp.com",
+    projectId: "system-8dd27",
+    storageBucket: "system-8dd27.firebasestorage.app",
+    messagingSenderId: "397081577320",
+    appId: "1:397081577320:web:999eabac1a703c3ed0f8dd"
+  };
+
+  const firebaseApp = initializeApp(firebaseConfig);
+  const db = getFirestore(firebaseApp);
+
+  // Cada "chave" do app (ex: "obras_app:obras") vira um documento dentro
+  // da coleção "appData", com o conteúdo guardado no campo "value".
+  const COLECAO = "appData";
+
   window.storage = {
     async get(key) {
-      const raw = localStorage.getItem(key);
-      if (raw === null) return null;
-      return { key, value: raw, shared: true };
+      const ref = doc(db, COLECAO, key);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) return null;
+      return { key, value: snap.data().value, shared: true };
     },
     async set(key, value) {
-      localStorage.setItem(key, value);
+      const ref = doc(db, COLECAO, key);
+      await setDoc(ref, { value });
       return { key, value, shared: true };
     },
     async delete(key) {
-      localStorage.removeItem(key);
+      const ref = doc(db, COLECAO, key);
+      await deleteDoc(ref);
       return { key, deleted: true, shared: true };
     },
     async list(prefix) {
-      const keys = Object.keys(localStorage).filter((k) => !prefix || k.startsWith(prefix));
+      const snap = await getDocs(collection(db, COLECAO));
+      const keys = snap.docs.map((d) => d.id).filter((k) => !prefix || k.startsWith(prefix));
       return { keys, prefix, shared: true };
     },
   };
 
+  window.dispatchEvent(new Event("storage-pronto"));
+</script>
+
+<script>
   // Aviso amigavel caso o navegador nao ofereca um contexto seguro
   // (crypto.subtle so funciona em HTTPS ou localhost — necessario para as senhas).
   if (!window.isSecureContext) {
